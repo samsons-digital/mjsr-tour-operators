@@ -538,6 +538,7 @@ tbody td.op{color:var(--ink);font-weight:500}
 
 <div class="toast" id="toast"></div>
 
+<script src="/mjsr-staff-login/signin.js"></script>
 <script>
 /* ============================================================
    MJSR TOUR OPERATOR ENGAGEMENT PORTAL  -  front end
@@ -546,7 +547,7 @@ tbody td.op{color:var(--ink);font-weight:500}
 const API_URL = "https://script.google.com/macros/s/AKfycbxNABmKpkwU-d-12_rPp64PySQEht7LqXLyjqP6spfzpdCSOih-quGt0VZZTIAHfb6v/exec";
 
 const LS_KEY = "mjsr_to_portal_api";
-let apiUrl = API_URL || localStorage.getItem(LS_KEY) || "";
+let apiUrl = API_URL;
 const REPS=[
   {name:"Shahzad", role:"Head of Sales"},
   {name:"Abcar",   role:"Sales Supervisor"},
@@ -607,8 +608,7 @@ async function loadData(){
   if(!apiUrl){ showNotConfigured(); return; }
   setSync("connecting");
   try{
-    const res = await fetch(apiUrl, { method:"GET" });
-    const json = await res.json();
+    const json = await Staff.post(apiUrl, { action:"load" });
     if(!json.ok) throw new Error(json.error||"Server error");
     DATA = json.data;
     setSync("live");
@@ -623,12 +623,7 @@ async function loadData(){
 
 async function postAction(payload, silent){
   if(!apiUrl) throw new Error("Not connected");
-  const res = await fetch(apiUrl, {
-    method:"POST",
-    headers:{ "Content-Type":"text/plain;charset=utf-8" },
-    body: JSON.stringify(payload)
-  });
-  const json = await res.json();
+  const json = await Staff.post(apiUrl, payload);
   if(!json.ok) throw new Error(json.error||"Server error");
   if(json.data){ DATA = json.data; if(!silent) renderAll(); }
   return json.result;
@@ -653,15 +648,14 @@ function showError(msg){
   $("loadState").innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'+
     '<h3>Could not load data</h3><p>'+msg+'</p>'+
-    '<button class="btn primary" onclick="loadData()">Retry</button> '+
-    '<button class="btn ghost" onclick="openModal()">Check URL</button>';
+    '<button class="btn primary" onclick="loadData()">Retry</button>';
   $("loadState").style.display="block"; $("content").style.display="none";
 }
 
 /* ---------- modal ---------- */
 function openModal(){ $("apiInput").value=apiUrl; $("modal").classList.add("open"); }
 function closeModal(){ $("modal").classList.remove("open"); }
-$("settingsBtn").onclick=openModal;
+$("settingsBtn").style.display="none";   // the address is fixed
 $("modalCancel").onclick=closeModal;
 $("modalSave").onclick=()=>{ const v=$("apiInput").value.trim(); if(!v){toast("Enter a URL","bad");return;} apiUrl=v; localStorage.setItem(LS_KEY,v); closeModal(); loadData(); };
 $("refreshBtn").onclick=()=>{ toast("Refreshing..."); loadData(); };
@@ -1547,7 +1541,8 @@ $("gReset").onclick=gateReset;
 $("gSubmit").onclick=gateSubmit;
 
 /* ----- boot ----- */
-loadData();
+if(!window.Staff) showError("The sign-in did not load. Please refresh the page.");
+else Staff.ready("mjsr-tour-operators").then(loadData);
 </script>
 </body>
 </html>
