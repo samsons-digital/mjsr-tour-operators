@@ -170,6 +170,8 @@ tbody td.op{color:var(--ink);font-weight:500}
 .dfield input,.dfield select,.dfield textarea{width:100%;background:var(--bg);border:1px solid var(--line);
   color:var(--ink);padding:9px 12px;border-radius:10px;font-size:.84rem;outline:none}
 .dfield input:focus,.dfield select:focus,.dfield textarea:focus{border-color:var(--ice-deep);box-shadow:0 0 0 3px rgba(227,151,10,0.12)}
+/* iPhone draws an empty date box too wide */
+.dfield{min-width:0} .dfield input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;min-height:38px}
 .dfield textarea{resize:vertical;min-height:62px}
 .drow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .factgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:4px 0 18px}
@@ -249,7 +251,7 @@ tbody td.op{color:var(--ink);font-weight:500}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* toast */
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);z-index:90;
+.toast{position:fixed;top:24px;left:50%;transform:translateX(-50%) translateY(-90px);pointer-events:none;z-index:90;
   background:var(--panel-solid);border:1px solid var(--line-strong);padding:12px 20px;border-radius:12px;
   box-shadow:var(--shadow);font-size:.84rem;opacity:0;transition:.3s;display:flex;align-items:center;gap:10px}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
