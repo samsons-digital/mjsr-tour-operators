@@ -107,6 +107,15 @@ input,select,textarea{font-family:inherit}
 .segpill .sc{font-size:.7rem;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(120,150,180,.16);color:var(--ink-dim)}
 .segpill.active{background:linear-gradient(135deg,rgba(227,151,10,.18),rgba(227,151,10,.06));border-color:var(--ice);color:var(--ice);box-shadow:0 0 0 1px rgba(227,151,10,.25) inset}
 .segpill.active .sc{background:rgba(227,151,10,.22);color:var(--ice)}
+.segpill .sv{font-size:.68rem;font-weight:500;color:var(--ink-faint)}
+.seghint{font-size:.72rem;color:var(--ink-faint);margin:-10px 0 16px}
+.checkbox{padding:16px 18px;margin-bottom:14px;border-left:4px solid var(--amber,#f5b656)}
+.checkbox h3{font-size:.95rem;font-weight:600;margin:0 0 4px;color:var(--ink)}
+.checkbox p{font-size:.78rem;color:var(--ink-dim);margin:0 0 10px;line-height:1.45}
+.pair{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);font-size:.82rem;color:var(--ink)}
+.pair .who{flex:1 1 260px;min-width:0;line-height:1.5;overflow-wrap:anywhere}.pair .who small{color:var(--ink-faint)}
+.pair .act{display:flex;gap:8px;flex-wrap:wrap}
+.known{font-size:.76rem;line-height:1.5;margin-top:6px;color:var(--ink-dim)}.known button{font:inherit;font-weight:600;color:var(--ice);background:none;border:0;border-bottom:1px solid;padding:2px 0;margin-right:10px;cursor:pointer;text-align:left}
 
 /* filter bar */
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px;margin-bottom:14px}
@@ -324,6 +333,7 @@ tbody td.op{color:var(--ink);font-weight:500}
     <!-- OVERVIEW -->
     <section class="view active" id="view-overview">
       <div class="segbar" id="segBar"></div>
+      <div class="seghint">First number: different operators, each counted once. Second number: their visits and enquiries.</div>
       <div class="kpis" id="kpiRow"></div>
       <div class="section-h"><h2 id="ovTitle">Engagement Pipeline</h2><span class="hint">Effective figures use recorded actuals where available, otherwise estimated guests</span></div>
       <div class="grid-2">
@@ -386,6 +396,8 @@ tbody td.op{color:var(--ink);font-weight:500}
         <span class="grow"></span>
         <span class="hint" id="opSummary"></span>
       </div>
+      <div class="panel checkbox" id="oddBox" style="display:none"></div>
+      <div class="panel checkbox" id="pairBox" style="display:none"></div>
       <div class="opgrid" id="opGrid"></div>
     </section>
 
@@ -464,14 +476,14 @@ tbody td.op{color:var(--ink);font-weight:500}
       <div class="section-h"><h2>Log a New Engagement</h2><span class="hint">Walk-in, phone enquiry, or event lead. A Visit ID is assigned automatically.</span></div>
       <div class="panel repcard" style="max-width:880px">
         <div class="formgrid">
-          <div class="fg"><label>Operator / School / Group name *</label><input id="aName" placeholder="e.g. Ghoomo Phiro Pakistan"></div>
+          <div class="fg"><label>Operator / School / Group name *</label><input id="aName" placeholder="e.g. Ghoomo Phiro Pakistan" autocomplete="off"><div class="known" id="aKnown"></div></div>
           <div class="fg"><label>Organisation type</label><select id="aOrg"><option>Tour Operator</option><option>School</option><option>College</option><option>University</option><option>Corporate</option><option>Private Group Organizer</option><option>Other</option></select></div>
           <div class="fg"><label>Contact person</label><input id="aContact" placeholder="Full name"></div>
           <div class="fg"><label>Phone (WhatsApp)</label><input id="aPhone" placeholder="03xx xxxxxxx"></div>
           <div class="fg"><label>Email</label><input id="aEmail" placeholder="optional"></div>
           <div class="fg"><label>City / Region</label><input id="aCity" placeholder="e.g. Lahore"></div>
           <div class="fg"><label>Expected visit date</label><input type="date" id="aVisit"></div>
-          <div class="fg"><label>Estimated guests</label><input type="number" id="aGuests" min="0" placeholder="e.g. 40"></div>
+          <div class="fg"><label>Estimated guests</label><input type="number" id="aGuests" min="0" max="2000" placeholder="e.g. 40"></div>
           <div class="fg"><label>Guest type</label><input id="aGuestType" placeholder="e.g. Students, Families"></div>
           <div class="fg"><label>Activities</label><input id="aActivity" placeholder="e.g. Chairlift, Zipline" value="Chairlift"></div>
           <div class="fg"><label>Discount requested (decimal)</label><input type="number" id="aDiscount" step="0.05" min="0" max="1" value="0.1"></div>
@@ -602,7 +614,7 @@ function overviewEng(){ return overviewSegment==="All" ? DATA.engagements : DATA
 let toastT;
 function toast(msg, kind){
   const el=$("toast"); el.textContent=msg; el.className="toast show "+(kind||"");
-  clearTimeout(toastT); toastT=setTimeout(()=>el.className="toast "+(kind||""),2600);
+  clearTimeout(toastT); toastT=setTimeout(()=>el.className="toast "+(kind||""),kind==="bad"?7000:2600);
 }
 
 /* ---------- networking ---------- */
@@ -687,6 +699,7 @@ function renderAll(){
   renderCharts();
   renderEngTable();
   renderOperators();
+  renderChecks();
   renderFollowups();
   renderCalls();
   initReports();
@@ -694,8 +707,10 @@ function renderAll(){
 }
 
 /* ----- segment switcher ----- */
-function segmentCounts(){
-  const c={}; DATA.engagements.forEach(x=>{const s=fineSegment(x);c[s]=(c[s]||0)+1;});
+const opKey=x=>x.operatorId||x.operatorKey||x.operator;
+function segmentCounts(){                       // different operators (n) and visits (v) in each segment
+  const c={}; DATA.engagements.forEach(x=>{const s=fineSegment(x);c[s]=c[s]||{o:{},v:0};c[s].o[opKey(x)]=1;c[s].v++;});
+  Object.values(c).forEach(q=>q.n=Object.keys(q.o).length);
   return c;
 }
 function renderSegBar(){
@@ -703,10 +718,10 @@ function renderSegBar(){
   const counts=segmentCounts();
   const present=SEGMENT_ORDER.filter(s=>counts[s]);
   if(overviewSegment!=="All" && !counts[overviewSegment]) overviewSegment="All";
-  const pills=[{k:"All",n:DATA.engagements.length}].concat(present.map(s=>({k:s,n:counts[s]})));
+  const pills=[{k:"All",n:new Set(DATA.engagements.map(opKey)).size,v:DATA.engagements.length}].concat(present.map(s=>({k:s,n:counts[s].n,v:counts[s].v})));
   bar.innerHTML=pills.map(p=>
     '<div class="segpill'+(p.k===overviewSegment?' active':'')+'" data-seg="'+esc(p.k)+'">'+
-      (p.k==="All"?"All Segments":esc(p.k))+'<span class="sc">'+fmtN(p.n)+'</span></div>'
+      (p.k==="All"?"All Segments":esc(p.k))+'<span class="sc">'+fmtN(p.n)+'</span><span class="sv">'+fmtN(p.v)+' visits</span></div>'
   ).join("");
   bar.querySelectorAll(".segpill").forEach(el=>{
     el.onclick=()=>setSegment(el.dataset.seg);
@@ -734,14 +749,15 @@ function renderKPIs(){
   const coverage=ops?Math.round(contactedOps/ops*100):0;
   const fu=followupBuckets(e);
   const convRate = contacted? Math.round(arrived.length/contacted*100):0;
-  const orgLabel = overviewSegment==="All" ? "Unique Operators" : "Organisations";
+  const orgLabel = overviewSegment==="All" ? "Different Operators" : "Organisations";
+  const odd=e.filter(oddGuests).length, oddNote=odd?" \u00b7 "+odd+" guest number"+(odd>1?"s":"")+" being checked":"";
 
   const cards=[
-    {c:"ice",   l:orgLabel,           v:fmtN(ops),         m:e.length+" total engagements", ic:'<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>'},
+    {c:"ice",   l:orgLabel,           v:fmtN(ops),         m:"each counted once \u00b7 "+fmtN(e.length)+" visits", ic:'<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>'},
     {c:"green", l:"Operators Contacted", v:fmtN(contactedOps)+" / "+fmtN(ops), m:coverage+"% contacted to date", ic:'<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/>'},
-    {c:"amber", l:"Pipeline Guests",  v:fmtN(totalGuests), m:"effective guest volume", ic:'<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/>'},
-    {c:"green", l:"Projected Revenue",v:fmtPKRk(totalRev), m:"@ PKR "+fmtN(DATA.ticketPrice)+" / guest", ic:'<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>'},
-    {c:"violet",l:"Confirmed Revenue",v:fmtPKRk(arrivedRev),m:arrived.length+" arrived \u00b7 actuals where recorded", ic:'<path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'},
+    {c:"amber", l:"Pipeline Guests",  v:fmtN(totalGuests), m:"effective guest volume"+oddNote, ic:'<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/>'},
+    {c:"green", l:"Projected Revenue",v:fmtPKRk(totalRev), m:"@ PKR "+fmtN(DATA.ticketPrice)+" / guest"+oddNote, ic:'<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>'},
+    {c:"violet",l:"Confirmed Revenue",v:fmtPKRk(arrivedRev),m:arrived.length+" arrived \u00b7 actuals where recorded"+(arrived.some(oddGuests)?oddNote:""), ic:'<path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'},
     {c:"ice",   l:"Conversion",       v:convRate+"%",      m:arrived.length+" arrived of "+contacted+" contacted", ic:'<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>'},
     {c:"rose",  l:"Open Follow-ups",  v:fmtN(fu.over.length+fu.due.length), m:fu.over.length+" overdue", ic:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'},
     {c:"amber", l:"Awaiting Contact", v:fmtN(fu.unc.length), m:newCount+" new enquiries", ic:'<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>'}
@@ -1009,7 +1025,7 @@ $("dSave").onclick=async()=>{
       actualOverride:$("edActual").value, actualRevenue:$("edActualRev").value, followUp:$("edFollow").value, visitDate:$("edVisit").value,
       note:$("edNote").value });
     toast("Engagement updated","ok"); closeDrawer();
-  }catch(err){ toast("Save failed: "+err.message,"bad"); }
+  }catch(err){ toast("Not saved. "+String(err.message).replace(/^Error: /,""),"bad"); }
   btn.textContent="Save Changes"; btn.disabled=false;
 };
 $("dLog").onclick=async()=>{
@@ -1047,30 +1063,32 @@ function operatorAggregates(){
   DATA.engagements.forEach(x=>{
     const id=x.operatorId||("key:"+(x.operatorKey||x.operator.toLowerCase()));
     if(!map[id]) map[id]={id:x.operatorId||"\u2013",name:x.operator,contact:x.contact,phone:x.phone,city:x.city,
-      visits:0,guests:0,revenue:0,tier:x.tier,last:"",statuses:{}};
+      visits:0,guests:0,revenue:0,tier:x.tier,last:"",statuses:{},names:{},orgType:x.orgType};
     const o=map[id];
+    o.names[x.operator]=(o.names[x.operator]||0)+1;
+    if(!o.city && x.city) o.city=x.city;
     o.visits++; o.guests+=x.effectiveGuests||0; o.revenue+=x.effectiveRevenue||0;
     o.statuses[x.status]=(o.statuses[x.status]||0)+1;
     const vd=x.visitDate||x.timestamp; if(vd && (!o.last || vd>o.last)) o.last=vd;
     if(x.contact && !o.contact) o.contact=x.contact;
     if(x.phone && !o.phone) o.phone=x.phone;
   });
-  return Object.values(map).map(o=>{o.avg=o.visits?Math.round(o.guests/o.visits):0;return o;});
+  return Object.values(map).map(o=>{o.name=Object.keys(o.names).sort((a,b)=>o.names[b]-o.names[a])[0];o.avg=o.visits?Math.round(o.guests/o.visits):0;return o;});
 }
 $("opSearch").addEventListener("input",renderOperators);
 $("opSort").addEventListener("change",renderOperators);
 function renderOperators(){
   let ops=operatorAggregates();
   const q=$("opSearch").value.toLowerCase().trim();
-  if(q) ops=ops.filter(o=>(o.name+" "+o.city).toLowerCase().indexOf(q)>=0);
+  if(q) ops=ops.filter(o=>(Object.keys(o.names).join(" ")+" "+o.city+" "+o.id).toLowerCase().indexOf(q)>=0);
   const sort=$("opSort").value;
   ops.sort((a,b)=> sort==="name"? a.name.localeCompare(b.name)
     : sort==="visits"? b.visits-a.visits
     : sort==="guests"? b.guests-a.guests : b.revenue-a.revenue);
-  $("opSummary").textContent=ops.length+" operators";
+  $("opSummary").textContent=fmtN(ops.length)+" different operators \u00b7 "+fmtN(ops.reduce((n,o)=>n+o.visits,0))+" visits";
   $("opGrid").innerHTML=ops.map(o=>
-    '<div class="panel opcard" onclick="drillOperator(\''+esc(o.name).replace(/'/g,"")+'\')">'+
-      '<div class="top"><div><div class="nm">'+esc(o.name)+'</div><div class="id">'+o.id+'</div></div><span class="tierbadge">'+o.tier+'</span></div>'+
+    '<div class="panel opcard" data-op="'+esc(o.id==="\u2013"?o.name:o.id)+'" onclick="drillOperator(this.dataset.op)">'+
+      '<div class="top"><div><div class="nm">'+esc(o.name)+'</div><div class="id">'+o.id+(Object.keys(o.names).length>1?' \u00b7 also written '+esc(Object.keys(o.names).filter(n=>n!==o.name).slice(0,3).join(", ")):"")+'</div></div><span class="tierbadge">'+o.tier+'</span></div>'+
       '<div class="stats">'+
         '<div class="st"><div class="n">'+o.visits+'</div><div class="l">Visits</div></div>'+
         '<div class="st"><div class="n">'+fmtN(o.guests)+'</div><div class="l">Guests</div></div>'+
@@ -1082,6 +1100,79 @@ function renderOperators(){
 function drillOperator(name){
   document.querySelector('.tab[data-view="engagements"]').click();
   $("fSearch").value=name; renderEngTable();
+}
+
+/* ----- one operator, one number: the same rules as in the script ----- */
+const NAMES=(()=>{const NAME_FILLER = {the:1,pvt:1,ltd:1,private:1,limited:1,co:1,company:1,travel:1,travels:1,tour:1,tours:1,and:1,tourism:1,club:1,pk:1,pakistan:1,with:1,s:1,n:1,international:1,group:1,trip:1,trips:1};
+function normalize_(v) {
+  return String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+function cleanName_(v) {
+  return String(v || "").toLowerCase().replace(/collage/g, "college").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim() || normalize_(v);
+}
+function phone10_(v) {
+  const d = String(v || "").replace(/\D/g, "");
+  return d.length >= 10 && !/^(\d)\1+$/.test(d.slice(-10)) ? d.slice(-10) : "";
+}
+function coreName_(k) { return k.split(" ").filter(t => !NAME_FILLER[t]).join("") || k.replace(/ /g, ""); }
+function letters_(a, b) {                          // how many letters are different
+  let p = []; for (let j = 0; j <= b.length; j++) p[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    p = c;
+  }
+  return p[b.length];
+}
+function likeness_(a, b) { const n = Math.max(a.length, b.length); return n ? 1 - letters_(a, b) / n : 1; }
+function nameLike_(k1, k2) {
+  const f1 = k1.replace(/ /g, ""), f2 = k2.replace(/ /g, ""), c1 = coreName_(k1), c2 = coreName_(k2);
+  return { s: Math.max(likeness_(f1, f2), likeness_(c1, c2)), inside: c1.length >= 4 && c2.length >= 4 && (c1.indexOf(c2) >= 0 || c2.indexOf(c1) >= 0) };
+}
+return {normalize_,cleanName_,phone10_,coreName_,letters_,likeness_,nameLike_}})();
+const oddGuests=x=>x.effectiveGuests>2000;      // more people than ever came in one group: most likely an amount in rupees
+const NAME_GENERAL=/^(adventures?|dreams?|dreamtravell?ers?|travell?ers?|explorers?|holidays?|school|college|university|academy|tourism|friends|family|students?|unknown|test|na|nil|self|personal)$/;
+function similarPairs(){                         // pairs that may be the same operator. Only a person can say it.
+  const o={}, no=new Set(DATA.different||[]);
+  DATA.engagements.forEach(x=>{ if(!x.operatorId) return;
+    const q=o[x.operatorId]=o[x.operatorId]||{id:x.operatorId,k:{},p:{},c:{},tour:false,n:0,names:{},phone:"",city:""};
+    q.n++; q.k[NAMES.cleanName_(x.operator)]=1; q.names[x.operator]=(q.names[x.operator]||0)+1;
+    const p=NAMES.phone10_(x.phone); if(p) q.p[p]=1; const c=NAMES.normalize_(x.city); if(c) q.c[c]=1;
+    q.phone=q.phone||x.phone; q.city=q.city||x.city; q.tour=q.tour||/tour/i.test(x.orgType); });
+  const A=Object.values(o); A.forEach(q=>{ q.ks=Object.keys(q.k).map(k=>({f:k.replace(/ /g,""),c:NAMES.coreName_(k),d:k.replace(/\D/g,"")})); q.name=Object.keys(q.names).sort((a,b)=>q.names[b]-q.names[a])[0]; });
+  const out=[];
+  for(let i=0;i<A.length;i++) for(let j=i+1;j<A.length;j++){
+    const a=A[i],b=A[j], ph=Object.keys(a.p).some(p=>b.p[p]), tour=a.tour&&b.tour&&!/school|college|universit|institut|academy|campus/.test(Object.keys(a.k)[0]);
+    if(!ph && !tour && !Object.keys(a.c).some(c=>b.c[c])) continue;
+    let s=0,core=false;
+    a.ks.forEach(x=>b.ks.forEach(y=>{
+      if(x.d!==y.d || (!ph && Math.abs(x.f.length-y.f.length)>2)) return;
+      if(x.c===y.c && x.c.length>=4 && !NAME_GENERAL.test(x.c)) core=true;
+      s=Math.max(s,NAMES.likeness_(x.f,y.f),ph?NAMES.likeness_(x.c,y.c):0); }));
+    if(ph ? s<.6 : (s<.9 && !(core&&tour))) continue;
+    const t=[a,b].sort((x,y)=>x.id<y.id?-1:1);
+    if(!no.has(t[0].id+"|"+t[1].id)) out.push({a:t[0],b:t[1],ph:ph,s:s+(ph?1:0)});
+  }
+  return out.sort((x,y)=>y.s-x.s);
+}
+let pairs=[], pairsAll=false;
+function renderChecks(){
+  const odd=DATA.engagements.filter(oddGuests), ob=$("oddBox"), pb=$("pairBox");
+  ob.style.display=odd.length?"":"none";
+  ob.innerHTML=odd.length?'<h3>'+odd.length+(odd.length>1?' guest numbers look':' guest number looks')+' like rupees</h3><p>Please open each one and type how many people came. An amount belongs in "Actual Revenue". Until then the guests and the revenue on the first page are too high.</p>'+
+    odd.map(x=>'<div class="pair"><div class="who"><b>'+esc(x.operator)+'</b> <small>'+esc([x.city,dPretty(x.visitDate),x.visitId].filter(Boolean).join(" \u00b7 "))+'</small><br>Guests now: '+fmtN(x.effectiveGuests)+(x.hasActual?' <small>(first estimate: '+fmtN(x.estimated)+')</small>':'')+'</div><div class="act"><button class="btn" onclick="openRow('+x.rowNumber+')">Open</button></div></div>').join(""):"";
+  pairs=similarPairs(); pb.style.display=pairs.length?"":"none";
+  const one=q=>'<b>'+esc(q.name)+'</b> <small>'+esc([q.city,q.phone,q.n+(q.n>1?" visits":" visit"),q.id].filter(Boolean).join(" \u00b7 "))+'</small>';
+  pb.innerHTML=pairs.length?'<h3>Same operator? '+pairs.length+(pairs.length>1?' names to check':' name to check')+'</h3><p>These names are nearly the same. "Same" counts them as one operator, no visit is lost. "Different" keeps both and does not ask again. Not sure? Leave it.</p>'+
+    pairs.slice(0,pairsAll?999:10).map((p,i)=>'<div class="pair"><div class="who">'+one(p.a)+'<br>'+one(p.b)+(p.ph?'<br><small>They have the same phone number.</small>':'')+'</div><div class="act"><button class="btn primary" onclick="answerPair('+i+',true,this)">Same</button><button class="btn ghost" onclick="answerPair('+i+',false,this)">Different</button></div></div>').join("")+
+    (pairs.length>10&&!pairsAll?'<div class="pair"><button class="btn ghost" onclick="pairsAll=true;renderChecks()">Show all '+pairs.length+'</button></div>':''):"";
+}
+async function answerPair(i,same,btn){
+  const p=pairs[i]; if(!p) return;
+  if(same && !btn.dataset.sure){ btn.dataset.sure=1; btn.textContent="Sure? Tap again"; setTimeout(()=>{ if(btn.isConnected && !btn.disabled){ delete btn.dataset.sure; btn.textContent="Same"; } },5000); return; }
+  document.querySelectorAll("#pairBox button").forEach(b=>b.disabled=true); btn.textContent="Saving...";
+  try{ await postAction({action:"sameOperator",a:p.a.id,b:p.b.id,same:same}); toast(same?"Counted as one operator now":"Kept as two operators","ok"); }
+  catch(err){ toast("Not saved: "+String(err.message).replace(/^Error: /,""),"bad"); renderChecks(); }
 }
 
 /* ----- follow-ups ----- */
@@ -1458,6 +1549,23 @@ function renderReportCharts(rows, from, to){
 function repKpi(v,l){return '<div class="rep-kpi"><div class="v">'+v+'</div><div class="l">'+l+'</div></div>';}
 
 /* ----- add engagement ----- */
+function knownOperators(name,phone){            // up to three operators with the same or nearly the same name, or the same phone
+  const key=NAMES.cleanName_(name), ph=NAMES.phone10_(phone), core=NAMES.coreName_(key);
+  if(key.length<4) return [];
+  return operatorAggregates().map(o=>{
+    let s=0; Object.keys(o.names).forEach(n=>{ const k=NAMES.cleanName_(n), l=NAMES.nameLike_(k,key); s=Math.max(s,k===key?2:l.s,(l.inside&&core.length>=5&&!NAME_GENERAL.test(core)&&!NAME_GENERAL.test(NAMES.coreName_(k)))?.9:0); });
+    if(ph && NAMES.phone10_(o.phone)===ph) s=Math.max(s,.95);
+    return {o:o,s:s}; }).filter(q=>q.s>=.8).sort((a,b)=>b.s-a.s||b.o.visits-a.o.visits).slice(0,3);
+}
+function showKnown(){
+  const name=$("aName").value.trim(), hit=knownOperators(name,$("aPhone").value), box=$("aKnown"); box.innerHTML="";
+  if(!hit.length) return;
+  if(hit[0].o.name===name){ box.textContent="We know this operator: "+hit[0].o.visits+(hit[0].o.visits>1?" visits":" visit")+" so far. It is counted once."; return; }
+  box.append("Is it one of these? Tap the name to use it. ");
+  hit.forEach(q=>{ const b=document.createElement("button"); b.type="button"; b.textContent=q.o.name+(q.o.city?" ("+q.o.city+")":"")+", "+q.o.visits+(q.o.visits>1?" visits":" visit");
+    b.onclick=()=>{ $("aName").value=q.o.name; if(!$("aPhone").value) $("aPhone").value=q.o.phone||""; if(!$("aContact").value) $("aContact").value=q.o.contact||""; if(!$("aCity").value) $("aCity").value=q.o.city||""; if(q.o.orgType && [...$("aOrg").options].some(p=>p.text===q.o.orgType)) $("aOrg").value=q.o.orgType; showKnown(); }; box.appendChild(b); });
+}
+let knownT; ["aName","aPhone"].forEach(id=>$(id).addEventListener("input",()=>{ clearTimeout(knownT); knownT=setTimeout(showKnown,350); }));
 $("aReset").onclick=()=>document.querySelectorAll("#view-add input,#view-add textarea").forEach(i=>{if(i.id==="aActivity")i.value="Chairlift";else if(i.id==="aDiscount")i.value="0.1";else i.value="";});
 $("aSubmit").onclick=async()=>{
   const name=$("aName").value.trim();
@@ -1471,9 +1579,9 @@ $("aSubmit").onclick=async()=>{
       discount:$("aDiscount").value, prevVisit:$("aPrev").value, tier:$("aTier").value,
       owner:$("aOwner").value, notes:$("aNotes").value });
     toast("Created "+(res&&res.visitId?res.visitId:"engagement"),"ok");
-    $("aReset").click();
+    $("aReset").click(); $("aKnown").innerHTML="";
     document.querySelector('.tab[data-view="engagements"]').click();
-  }catch(err){ toast("Failed: "+err.message,"bad"); }
+  }catch(err){ toast("Not saved. "+String(err.message).replace(/^Error: /,""),"bad"); }
   btn.disabled=false; btn.innerHTML=old;
 };
 
